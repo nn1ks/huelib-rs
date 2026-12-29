@@ -29,12 +29,21 @@
 //! that are in the local network and the [`bridge::register_user`] function to register a new user
 //! on a bridge.
 //!
+//! All requests to the bridge are sent over HTTPS. The certificate of a bridge can't be checked the
+//! usual way, so get it once with [`bridge::fetch_certificate`] when pairing and store it.
+//!
 //! To able to send requests to the bridge, a [`Bridge`] must be created. For example:
 //! ```no_run
-//! use huelib::Bridge;
+//! use huelib::{bridge, Bridge};
 //! use std::net::{IpAddr, Ipv4Addr};
+//! use std::time::Duration;
 //!
-//! let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), "username");
+//! # fn main() -> Result<(), huelib::Error> {
+//! let ip = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2));
+//! let certificate = bridge::fetch_certificate(ip, Duration::from_secs(10))?;
+//! let bridge = Bridge::new(ip, "username", &certificate);
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! You can then send requests using either the methods of [`Bridge`] or the different traits
@@ -77,7 +86,7 @@
 //!     # fn main() -> huelib::Result<()> {
 //!     # use huelib::Bridge;
 //!     # use std::net::{IpAddr, Ipv4Addr};
-//!     # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new());
+//!     # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new(), &[]);
 //!     // let bridge = Bridge::new(...);
 //!     let creator = group::Creator::new("example".into(), vec!["1".into()])
 //!         .with_class(group::Class::Office);
@@ -96,7 +105,7 @@
 //!     # fn main() -> huelib::Result<()> {
 //!     # use huelib::Bridge;
 //!     # use std::net::{IpAddr, Ipv4Addr};
-//!     # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new());
+//!     # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new(), &[]);
 //!     // let bridge = Bridge::new(...);
 //!     let id = group::Creator::new("example".into(), vec!["1".into()])
 //!         .with_class(group::Class::Office)
@@ -118,7 +127,7 @@
 //!     # fn main() -> huelib::Result<()> {
 //!     # use huelib::Bridge;
 //!     # use std::net::{IpAddr, Ipv4Addr};
-//!     # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new());
+//!     # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new(), &[]);
 //!     // let bridge = Bridge::new(...);
 //!     let modifier = light::StateModifier::new()
 //!         .with_on(true)
@@ -138,7 +147,7 @@
 //!     # fn main() -> huelib::Result<()> {
 //!     # use huelib::Bridge;
 //!     # use std::net::{IpAddr, Ipv4Addr};
-//!     # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new());
+//!     # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new(), &[]);
 //!     // let bridge = Bridge::new(...);
 //!     let responses = light::StateModifier::new()
 //!         .with_on(true)
@@ -156,7 +165,7 @@
 //! # fn main() -> huelib::Result<()> {
 //! # use huelib::Bridge;
 //! # use std::net::{IpAddr, Ipv4Addr};
-//! # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new());
+//! # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new(), &[]);
 //! // let bridge = Bridge::new(...);
 //! let light = bridge.get_light("1")?;
 //! println!("Light 1: {:?}", light);
@@ -174,7 +183,7 @@
 //! # fn main() -> huelib::Result<()> {
 //! # use huelib::Bridge;
 //! # use std::net::{IpAddr, Ipv4Addr};
-//! # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new());
+//! # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new(), &[]);
 //! // let bridge = Bridge::new(...);
 //! let scanner = sensor::Scanner::new();
 //! bridge.search_new_sensors(&scanner)?;
@@ -188,7 +197,7 @@
 //! # fn main() -> huelib::Result<()> {
 //! # use huelib::Bridge;
 //! # use std::net::{IpAddr, Ipv4Addr};
-//! # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new());
+//! # let bridge = Bridge::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), String::new(), &[]);
 //! // let bridge = Bridge::new(...);
 //! let scan = bridge.get_new_sensors()?;
 //! for resource in scan.resources {

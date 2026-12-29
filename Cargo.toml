@@ -11,7 +11,10 @@ categories = ["api-bindings"]
 keywords = ["philips", "hue", "light"]
 
 [dependencies]
-ureq = { version = "2.3.0", features = ["json"] }
+# held: 3.x only allows a custom certificate check, which pins the bridge certificate, through its
+# `unversioned` API that is exempt from semver.
+ureq = { version = "2.12", features = ["json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1.0.130", features = ["derive"] }
 serde_repr = "0.1.7"
 serde_json = "1.0.68"
@@ -22,6 +25,9 @@ serde-xml-rs = { version = "0.5.1", optional = true }
 url = { version = "2.2.2", features = ["serde"], optional = true }
 uuid = { version = "0.8.2", features = ["serde"], optional = true }
 mime = { version = "0.3.16", optional = true }
+
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 
 [features]
 upnp-description = ["serde-xml-rs", "url", "uuid", "mime"]

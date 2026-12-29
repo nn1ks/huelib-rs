@@ -1,3 +1,4 @@
+use crate::bridge::is_certificate_mismatch;
 use crate::response::Error as ResponseError;
 use chrono::ParseError as ChronoParseError;
 use serde_json::Error as SerdeJsonError;
@@ -17,6 +18,14 @@ pub enum Error {
     /// Error that can occur when the username cannot be obtained after registering a user.
     #[error("Failed to get username")]
     GetUsername,
+
+    /// Error that can occur when a bridge does not present a certificate.
+    #[error("Failed to get certificate of the bridge")]
+    GetCertificate,
+
+    /// The device at the address of the bridge presented a different certificate than expected.
+    #[error("Bridge certificate does not match the known one")]
+    CertificateMismatch,
 
     /// Error that can occur when the identifier of a newly created resource cannot be obtained.
     #[error("Failed to get identifier of created resource")]
@@ -56,6 +65,9 @@ pub enum Error {
 
 impl From<UreqError> for Error {
     fn from(ureq_error: UreqError) -> Self {
+        if is_certificate_mismatch(&ureq_error) {
+            return Self::CertificateMismatch;
+        }
         Self::Request(Box::new(ureq_error))
     }
 }

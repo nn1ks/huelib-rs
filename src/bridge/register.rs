@@ -1,11 +1,18 @@
+use super::tls;
 use crate::{Error, Response, Result};
 use serde::Deserialize;
 use std::net::IpAddr;
+use std::time::Duration;
+
+const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Registers a new user on a bridge.
 ///
 /// This function returns the new username. See the [`register_user_with_clientkey`] function if you
 /// also want to generate a clientkey.
+///
+/// The `certificate` is the DER encoded certificate of the bridge, see
+/// [`fetch_certificate`](crate::bridge::fetch_certificate).
 ///
 /// # Examples
 ///
@@ -13,21 +20,25 @@ use std::net::IpAddr;
 /// ```no_run
 /// use huelib::bridge;
 /// use std::net::{IpAddr, Ipv4Addr};
+/// use std::time::Duration;
 ///
 /// # fn main() -> Result<(), huelib::Error> {
 /// let bridge_ip = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2));
-/// let username = bridge::register_user(bridge_ip, "example")?;
+/// let certificate = bridge::fetch_certificate(bridge_ip, Duration::from_secs(10))?;
+/// let username = bridge::register_user(bridge_ip, "example", &certificate)?;
 /// println!("Registered user with username `{}`", username);
 /// # Ok(())
 /// # }
 /// ```
-pub fn register_user<S>(ip_address: IpAddr, devicetype: S) -> Result<String>
+pub fn register_user<S>(ip_address: IpAddr, devicetype: S, certificate: &[u8]) -> Result<String>
 where
     S: AsRef<str>,
 {
-    let url = format!("http://{}/api", ip_address);
+    let url = tls::api_url(ip_address, "");
     let body = format!("{{\"devicetype\":\"{}\"}}", devicetype.as_ref());
-    let http_response = ureq::post(&url).send_string(&body)?;
+    let http_response = tls::agent(certificate, TIMEOUT)
+        .post(&url)
+        .send_string(&body)?;
     #[derive(Deserialize)]
     struct User {
         username: String,
@@ -48,16 +59,21 @@ where
 /// string of length 32. See the [`register_user`] function if you don't want to generate a
 /// clientkey.
 ///
+/// The `certificate` is the DER encoded certificate of the bridge, see
+/// [`fetch_certificate`](crate::bridge::fetch_certificate).
+///
 /// # Examples
 ///
 /// Register a user and print the username and clientkey:
 /// ```no_run
 /// use huelib::bridge;
 /// use std::net::{IpAddr, Ipv4Addr};
+/// use std::time::Duration;
 ///
 /// # fn main() -> Result<(), huelib::Error> {
 /// let bridge_ip = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2));
-/// let (username, clientkey) = bridge::register_user_with_clientkey(bridge_ip, "example")?;
+/// let certificate = bridge::fetch_certificate(bridge_ip, Duration::from_secs(10))?;
+/// let (username, clientkey) = bridge::register_user_with_clientkey(bridge_ip, "example", &certificate)?;
 /// println!("Registered user with username `{}` and clientkey `{}`", username, clientkey);
 /// # Ok(())
 /// # }
@@ -65,16 +81,19 @@ where
 pub fn register_user_with_clientkey<S>(
     ip_address: IpAddr,
     devicetype: S,
+    certificate: &[u8],
 ) -> Result<(String, String)>
 where
     S: AsRef<str>,
 {
-    let url = format!("http://{}/api", ip_address);
+    let url = tls::api_url(ip_address, "");
     let body = format!(
         "{{\"devicetype\":\"{}\",\"generateclientkey\":true}}",
         devicetype.as_ref()
     );
-    let http_response = ureq::post(&url).send_string(&body)?;
+    let http_response = tls::agent(certificate, TIMEOUT)
+        .post(&url)
+        .send_string(&body)?;
     #[derive(Deserialize)]
     struct User {
         username: String,

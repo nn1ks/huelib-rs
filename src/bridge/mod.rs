@@ -2,12 +2,13 @@ use crate::resource::{self, Creator, Modifier, RequestMethod, Scanner};
 use crate::{response::Modified, Response, Result};
 use serde::de::DeserializeOwned;
 use serde_json::Value as JsonValue;
-use std::{collections::HashMap, net::IpAddr};
+use std::{collections::HashMap, net::IpAddr, time::Duration};
 
 #[cfg(feature = "upnp-description")]
 mod description;
 mod discover;
 mod register;
+mod tls;
 
 #[cfg(feature = "upnp-description")]
 pub use description::{
@@ -15,6 +16,8 @@ pub use description::{
 };
 pub use discover::discover_nupnp;
 pub use register::{register_user, register_user_with_clientkey};
+pub use tls::fetch_certificate;
+pub(crate) use tls::is_certificate_mismatch;
 
 type ResponsesModified = Vec<Response<Modified>>;
 
@@ -30,8 +33,8 @@ where
     Ok(serde_json::from_value(response)?)
 }
 
-/// A bridge with IP address and username.
-#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+/// A bridge with IP address and username, reached over HTTPS.
+#[derive(Clone, Debug)]
 pub struct Bridge {
     /// Name of the user that is connected to the bridge.
     username: String,
@@ -39,31 +42,60 @@ pub struct Bridge {
     ip_address: IpAddr,
     /// Url to the Philips Hue API.
     api_url: String,
+
+    /// HTTPS client that only accepts the certificate of this bridge.
+    agent: ureq::Agent,
 }
 
 impl Bridge {
-    /// Creates a new bridge.
+    /// Creates a new bridge with connection timeout.
+    ///
+    /// The `certificate` is the DER encoded certificate of the bridge, see
+    /// [`fetch_certificate`]. Requests fail with [`Error::CertificateMismatch`] when the bridge
+    /// presents a different one, before the username is sent.
+    ///
+    /// [`Error::CertificateMismatch`]: crate::Error::CertificateMismatch
     ///
     /// # Examples
     ///
     /// Create a bridge with an already registered user:
-    /// ```
-    /// use huelib::Bridge;
+    /// ```no_run
+    /// use huelib::{bridge, Bridge};
     /// use std::net::{IpAddr, Ipv4Addr};
+    /// use std::time::Duration;
     ///
+    /// # fn main() -> Result<(), huelib::Error> {
     /// let ip = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2));
-    /// let bridge = Bridge::new(ip, "username");
+    /// let timeout = Duration::from_secs(10);
+    /// let certificate = bridge::fetch_certificate(ip, timeout)?;
+    /// let bridge = Bridge::new_with_timeout(ip, "username", &certificate, timeout);
+    /// # Ok(())
+    /// # }
     /// ```
-    pub fn new<S>(ip_address: IpAddr, username: S) -> Self
+    pub fn new_with_timeout<S>(
+        ip_address: IpAddr,
+        username: S,
+        certificate: &[u8],
+        timeout: Duration,
+    ) -> Self
     where
         S: Into<String>,
     {
         let username = username.into();
         Bridge {
-            api_url: format!("http://{}/api/{}", ip_address, username),
+            api_url: tls::api_url(ip_address, &format!("/{}", username)),
             username,
             ip_address,
+            agent: tls::agent(certificate, timeout),
         }
+    }
+
+    /// Creates a new bridge with a timeout of 30 seconds, see [`Bridge::new_with_timeout`].
+    pub fn new<S>(ip_address: IpAddr, username: S, certificate: &[u8]) -> Self
+    where
+        S: Into<String>,
+    {
+        Self::new_with_timeout(ip_address, username, certificate, Duration::from_secs(30))
     }
 
     /// Returns the name of the user that is connected to the bridge.
@@ -76,7 +108,7 @@ impl Bridge {
         &self.ip_address
     }
 
-    /// Sends a HTTP request to the Philips Hue API and returns the response.
+    /// Sends a HTTPS request to the Philips Hue API and returns the response.
     pub(crate) fn api_request<S, T>(
         &self,
         url_suffix: S,
@@ -89,11 +121,12 @@ impl Bridge {
     {
         let url = format!("{}/{}", self.api_url, url_suffix.as_ref());
         let request = match request_method {
-            RequestMethod::Put => ureq::put(&url),
-            RequestMethod::Post => ureq::post(&url),
-            RequestMethod::Get => ureq::get(&url),
-            RequestMethod::Delete => ureq::delete(&url),
+            RequestMethod::Put => self.agent.put(&url),
+            RequestMethod::Post => self.agent.post(&url),
+            RequestMethod::Get => self.agent.get(&url),
+            RequestMethod::Delete => self.agent.delete(&url),
         };
+
         let response = match body {
             Some(v) => request.send_json(v)?,
             None => request.call()?,

@@ -22,10 +22,12 @@ use std::net::IpAddr;
 /// Register a user on the bridge that was first discovered:
 /// ```no_run
 /// use huelib::bridge;
+/// use std::time::Duration;
 ///
 /// # fn main() -> Result<(), huelib::Error> {
 /// let ip = bridge::discover_nupnp()?.pop().expect("found no bridges");
-/// let username = bridge::register_user(ip, "example")?;
+/// let certificate = bridge::fetch_certificate(ip, Duration::from_secs(10))?;
+/// let username = bridge::register_user(ip, "example", &certificate)?;
 /// println!("Registered user: {}", username);
 /// # Ok(())
 /// # }
